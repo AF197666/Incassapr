@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<title>IncassaPro 2.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;color:#10243a;font:16px system-ui}
+header{background:#10243a;color:white;padding:25px}
+header h1{margin:0;font-size:30px}
+header span{color:#7ee2b0}
+header p{margin:5px 0}
+main{max-width:950px;margin:auto;padding:16px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card,section{background:white;border-radius:18px;padding:18px;box-shadow:0 3px 12px #10243a0c}
+.card strong{display:block;font-size:24px;color:#08734d;margin-top:8px}
+.card:last-child{grid-column:1/-1}
+section{margin-top:16px}
+h2{font-size:21px;margin-top:0}
+button,input,textarea,select{font:inherit;width:100%;padding:13px;border-radius:10px;border:1px solid #cbd5e1}
+button{background:#08734d;color:white;border:0;margin-top:8px;cursor:pointer}
+button.alt{background:#e8eef4;color:#10243a}
+button.danger{background:#fff0ef;color:#a52a25}
+nav{display:flex;gap:6px;margin-top:12px}
+nav button{font-size:13px;padding:12px 5px}
+label{display:block;font-size:14px;margin:12px 0 5px}
+.row{border-bottom:1px solid #e2e8f0;padding:16px 0}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button{width:auto;font-size:13px}
+.badge{background:#e8eef4;border-radius:20px;padding:5px 10px;font-size:12px}
+.overdue{color:#b91c1c;font-weight:bold}
+small{color:#64748b}
+.hero{font-size:19px;padding:16px;margin-top:18px}
+#logoPreview{max-width:140px;max-height:80px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+<h1>Incassa<span>Pro</span> 2.0</h1>
+<p>Lavora. Organizza. Incassa.</p>
+<small style="color:#7ee2b0">VERSIONE DI PROVA</small>
+</header>
+<main>
+<div class="cards">
+<div class="card">Incassato<strong id="paid"></strong></div>
+<div class="card">Da incassare<strong id="due"></strong></div>
+<div class="card">Margine lavori<strong id="margin"></strong></div>
+</div>
+<button class="hero" onclick="newJob()">+ Nuovo lavoro</button>
+<nav>
+<button onclick="show('archive')">Archivio</button>
+<button onclick="show('clients')">Clienti</button>
+<button onclick="show('settings')">Impostazioni</button>
+</nav>
+
+<section id="editor" hidden>
+<h2>Lavoro / Preventivo</h2>
+<form id="jobform">
+<input type="hidden" id="jid">
+<label>Cliente</label>
+<select id="jc" required></select>
+<label>Descrizione intervento</label>
+<textarea id="desc" rows="4" required></textarea>
+<label>Importo totale (€)</label>
+<input id="amount" type="number" min="0" step="0.01" required>
+<label>Costi (€)</label>
+<input id="cost" type="number" min="0" step="0.01" value="0" required>
+<label>Già incassato (€)</label>
+<input id="received" type="number" min="0" step="0.01" value="0" required>
+<label>Stato</label>
+<select id="status">
+<option>Preventivo</option>
+<option>In corso</option>
+<option>Completato</option>
+</select>
+<label>Scadenza pagamento / validità preventivo</label>
+<input id="date" type="date">
+<button>Salva lavoro</button>
+<button type="button" class="alt" onclick="show('archive')">Annulla</button>
+</form>
+</section>
+
+<section id="archive">
+<h2>Archivio lavori</h2>
+<input id="search" placeholder="Cerca cliente o lavoro" oninput="render()">
+<label>Filtra per stato</label>
+<select id="filter" onchange="render()">
+<option value="">Tutti</option>
+<option>Preventivo</option>
+<option>In corso</option>
+<option>Completato</option>
+</select>
+<div id="joblist"></div>
+</section>
+
+<section id="clients" hidden>
+<h2>Clienti</h2>
+<form id="clientform">
+<input type="hidden" id="cid">
+<label>Nome / Azienda</label>
+<input id="cn" required>
+<label>Telefono internazionale</label>
+<input id="cp" type="tel" placeholder="+39">
+<button>Salva cliente</button>
+</form>
+<div id="clientlist"></div>
+</section>
+
+<section id="settings" hidden>
+<h2>La tua attività</h2>
+<form id="bizform">
+<label>Nome attività</label>
+<input id="bn">
+<label>Contatti / Partita IVA</label>
+<textarea id="bi"></textarea>
+<button>Salva dati aziendali</button>
+</form>
+<label>Logo aziendale</label>
+<input type="file" id="logo" accept="image/*">
+<img id="logoPreview" hidden>
+<button class="alt" onclick="removeLogo()">Rimuovi logo</button>
+<h2 style="margin-top:25px">Backup</h2>
+<button onclick="backup()">Esporta backup</button>
+<label>Ripristina backup</label>
+<input type="file" id="restore" accept=".json">
+<p><small>Questa versione usa dati separati dall'app originale. Nessuna sincronizzazione online.</small></p>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const key='incassapro-v2-test';
+const euro=n=>Number(n).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let db={clients:[],jobs:[],biz:{},seq:0};
+try{
+let raw=localStorage.getItem(key);
+if(raw)db=JSON.parse(raw);
+}catch(e){alert('Errore lettura dati locali');}
+
+function save(){
+try{localStorage.setItem(key,JSON.stringify(db));}
+catch(e){alert('Salvataggio non riuscito. Esporta un backup.');}
+render();
+}
+function show(id){
+['archive','editor','clients','settings'].forEach(x=>$(x).hidden=x!==id);
+}
+function client(id){
+return db.clients.find(c=>c.id===id)||{name:'Cliente non disponibile',phone:''};
+}
+function newJob(){
+if(!db.clients.length){
+alert('Aggiungi prima un cliente.');
+show('clients');
+return;
+}
+$('jobform').reset();
+$('jid').value='';
+show('editor');
+$('editor').scrollIntoView();
+}
+function today(){
+let d=new Date();
+return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function render(){
+let jobs=db.jobs.filter(j=>j.status!=='Preventivo');
+$('paid').textContent=euro(jobs.reduce((s,j)=>s+j.received,0));
+$('due').textContent=euro(jobs.reduce((s,j)=>s+j.amount-j.received,0));
+$('margin').textContent=euro(jobs.reduce((s,j)=>s+j.amount-j.cost,0));
+let old=$('jc').value;
+$('jc').innerHTML='<option value="">Seleziona cliente</option>'+db.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+$('jc').value=old;
+$('clientlist').innerHTML=db.clients.map(c=>`<div class="row"><b>${esc(c.name)}</b><br><small>${esc(c.phone)}</small><div class="actions"><button class="alt" onclick="editClient('${c.id}')">Modifica</button><button class="danger" onclick="delClient('${c.id}')">Elimina</button></div></div>`).join('')||'<p>Nessun cliente.</p>';
+let q=$('search').value.toLowerCase(),f=$('filter').value;
+$('joblist').innerHTML=db.jobs.filter(j=>(!f||j.status===f)&&(j.desc+' '+client(j.client).name).toLowerCase().includes(q)).map(j=>{
+let late=j.status!=='Preventivo'&&j.date&&j.date<today()&&j.received<j.amount;
+return `<div class="row"><span class="badge">${esc(j.status)}</span> <small>${esc(j.number||'')}</small><p><b>${esc(client(j.client).name)}</b><br>${esc(j.desc)}</p><b>${euro(j.amount)}</b><p>Residuo: ${euro(j.amount-j.received)}</p><small class="${late?'overdue':''}">${late?'SCADUTO · ':''}${esc(j.date||'')}</small><div class="actions"><button class="alt" onclick="editJob('${j.id}')">Modifica</button><button onclick="pdf('${j.id}')">PDF</button>${j.status!=='Preventivo'&&j.received<j.amount?`<button onclick="remind('${j.id}')">Sollecito</button>`:''}<button class="danger" onclick="delJob('${j.id}')">Elimina</button></div></div>`;
+}).join('')||'<p>Nessun lavoro trovato.</p>';
+}
+$('jobform').onsubmit=e=>{
+e.preventDefault();
+let amount=+$('amount').value,received=+$('received').value;
+if(received>amount||($('status').value==='Preventivo'&&received>0)){
+alert('Controlla importo incassato e stato.');
+return;
+}
+let old=db.jobs.find(j=>j.id===$('jid').value);
+let j={id:old?old.id:uid(),number:old?.number||('IP-'+String(++db.seq).padStart(4,'0')),client:$('jc').value,desc:$('desc').value,amount,cost:+$('cost').value,received,status:$('status').value,date:$('date').value};
+db.jobs=db.jobs.filter(x=>x.id!==j.id);
+db.jobs.unshift(j);
+save();
+show('archive');
+};
+$('clientform').onsubmit=e=>{
+e.preventDefault();
+let c={id:$('cid').value||uid(),name:$('cn').value.trim(),phone:$('cp').value};
+if(!c.name)return;
+db.clients=db.clients.filter(x=>x.id!==c.id);
+db.clients.push(c);
+$('clientform').reset();
+$('cid').value='';
+save();
+};
+function editClient(id){
+let c=client(id);
+$('cid').value=id;
+$('cn').value=c.name;
+$('cp').value=c.phone;
+$('clients').scrollIntoView();
+}
+function delClient(id){
+if(db.jobs.some(j=>j.client===id))return alert('Cliente associato a lavori.');
+if(confirm('Eliminare cliente?')){
+db.clients=db.clients.filter(c=>c.id!==id);
+save();
+}
+}
+function editJob(id){
+let j=db.jobs.find(x=>x.id===id);
+for(let k of ['desc','amount','cost','received','status','date'])$(k).value=j[k];
+$('jid').value=id;
+$('jc').value=j.client;
+show('editor');
+$('editor').scrollIntoView();
+}
+function delJob(id){
+if(confirm('Eliminare lavoro?')){
+db.jobs=db.jobs.filter(j=>j.id!==id);
+save();
+}
+}
+function remind(id){
+let j=db.jobs.find(x=>x.id===id),c=client(j.client);
+let p=c.phone.replace(/\D/g,'');
+if(!p)return alert('Inserisci il telefono del cliente.');
+window.open('https://wa.me/'+p+'?text='+encodeURIComponent('Buongiorno '+c.name+', le ricordo il saldo di '+euro(j.amount-j.received)+' relativo a '+j.desc+'. Grazie.'),'_blank','noopener');
+}
+$('bizform').onsubmit=e=>{
+e.preventDefault();
+db.biz.name=$('bn').value;
+db.biz.info=$('bi').value;
+save();
+alert('Dati salvati');
+};
+function bizView(){
+$('bn').value=db.biz.name||'';
+$('bi').value=db.biz.info||'';
+$('logoPreview').hidden=!db.biz.logo;
+if(db.biz.logo)$('logoPreview').src=db.biz.logo;
+else $('logoPreview').removeAttribute('src');
+}
+$('logo').onchange=e=>{
+let f=e.target.files[0];
+if(!f)return;
+let img=new Image(),url=URL.createObjectURL(f);
+img.onload=()=>{
+let c=document.createElement('canvas');
+let scale=Math.min(1,500/Math.max(img.width,img.height));
+c.width=Math.max(1,Math.round(img.width*scale));
+c.height=Math.max(1,Math.round(img.height*scale));
+let ctx=c.getContext('2d');
+ctx.fillStyle='white';
+ctx.fillRect(0,0,c.width,c.height);
+ctx.drawImage(img,0,0,c.width,c.height);
+db.biz.logo=c.toDataURL('image/jpeg',0.85);
+URL.revokeObjectURL(url);
+save();
+bizView();
+};
+img.onerror=()=>{URL.revokeObjectURL(url);alert('Immagine non supportata');};
+img.src=url;
+};
+function removeLogo(){
+delete db.biz.logo;
+save();
+bizView();
+}
+function backup(){
+let a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
+a.download='incassapro2-backup.json';
+a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('restore').onchange=async e=>{
+try{
+let x=JSON.parse(await e.target.files[0].text());
+let validId=s=>typeof s==='string'&&/^[a-z0-9]+$/.test(s);
+if(!Array.isArray(x.clients)||!Array.isArray(x.jobs)||!x.biz||typeof x.biz!=='object'||!x.clients.every(c=>validId(c.id)&&typeof c.name==='string'&&typeof c.phone==='string')||!x.jobs.every(j=>validId(j.id)&&x.clients.some(c=>c.id===j.client)&&typeof j.desc==='string'&&typeof j.date==='string'&&['Preventivo','In corso','Completato'].includes(j.status)&&[j.amount,j.cost,j.received].every(n=>Number.isFinite(n)&&n>=0)&&j.received<=j.amount))throw Error();
+if(confirm('Sostituire tutti i dati della versione di prova?')){
+x.seq=Number.isSafeInteger(x.seq)&&x.seq>=0?x.seq:0;
+for(let j of x.jobs){
+let m=/^IP-(\d+)$/.exec(j.number||'');
+if(m)x.seq=Math.max(x.seq,Number(m[1]));
+}
+for(let j of x.jobs)if(!j.number)j.number='IP-'+String(++x.seq).padStart(4,'0');
+db=x;
+save();
+bizView();
+}
+}catch(e){alert('Backup non valido.');}
+e.target.value='';
+};
+async function pdf(id){
+let j=db.jobs.find(x=>x.id===id);
+if(!window.jspdf)return alert('Libreria PDF non disponibile.');
+let doc=new window.jspdf.jsPDF();
+let y=25;
+doc.setFillColor(16,36,58);
+doc.rect(0,0,210,12,'F');
+if(db.biz.logo){
+try{
+let p=doc.getImageProperties(db.biz.logo);
+let s=Math.min(45/p.width,25/p.height);
+doc.addImage(db.biz.logo,'JPEG',20,y,p.width*s,p.height*s);
+y+=p.height*s+8;
+}catch(e){}
+}
+function text(t,size=12){
+doc.setFontSize(size);
+for(let r of doc.splitTextToSize(String(t),170)){
+if(y>275){doc.addPage();y=20;}
+doc.text(r,20,y);
+y+=size*.45+2;
+}
+y+=3;
+}
+doc.setTextColor(8,115,77);
+text(db.biz.name||'IncassaPro',22);
+doc.setTextColor(16,36,58);
+text(db.biz.info||'',11);
+text((j.status==='Preventivo'?'PREVENTIVO':'RIEPILOGO LAVORO')+' '+j.number,17);
+text('Cliente: '+client(j.client).name);
+text('Scadenza: '+(j.date||'Non indicata'));
+text('Descrizione intervento',14);
+text(j.desc);
+text('Totale: '+euro(j.amount),16);
+text('Incassato: '+euro(j.received));
+doc.setTextColor(8,115,77);
+text('Saldo da pagare: '+euro(j.amount-j.received),17);
+doc.setTextColor(80,80,80);
+text('Grazie per la fiducia.',11);
+text('Documento non fiscale.',10);
+let name='IncassaPro-'+j.number+'.pdf';
+let file=new File([doc.output('blob')],name,{type:'application/pdf'});
+if(navigator.canShare&&navigator.canShare({files:[file]})){
+try{await navigator.share({files:[file]});}
+catch(e){if(e.name!=='AbortError')doc.save(name);}
+}else doc.save(name);
+}
+bizView();
+render();
+</script>
+</body>
+</html>
