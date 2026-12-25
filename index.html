@@ -33,3 +33,29 @@ function pdf(id) {
   };
 }
 </script>
+<script>
+window.pdf = function(id) {
+  const j = db.jobs.find(x => x.id === id);
+  if (!j) return;
+  $('print').innerHTML = `
+  <div style="font-family:Arial;color:#10243a">
+    <h1>${esc(db.biz.name || 'IncassaPro')}</h1>
+    <p>${esc(db.biz.info || '')}</p>
+    <hr style="border:2px solid #08734d">
+    <h2>${j.status === 'Preventivo' ? 'PREVENTIVO' : 'RIEPILOGO LAVORO'}</h2>
+    <p><b>Cliente:</b> ${esc(client(j.client).name)}</p>
+    <p><b>Data:</b> ${esc(j.date || 'Non indicata')}</p>
+    <hr>
+    <h3>Descrizione intervento</h3>
+    <p style="white-space:pre-wrap">${esc(j.desc)}</p>
+    <hr>
+    <h3>Totale: ${euro(j.amount)}</h3>
+    <p>Incassato: ${euro(j.received)}</p>
+    <h2 style="color:#08734d">Saldo da pagare: ${euro(j.amount-j.received)}</h2>
+    <hr>
+    <p>Grazie per la fiducia.</p>
+    <small>Documento non fiscale.</small>
+  </div>`;
+  window.print();
+};
+</script>
