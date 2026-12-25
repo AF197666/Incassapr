@@ -352,8 +352,8 @@ doc.setTextColor(80,80,80);
 text('Grazie per la fiducia.',11);
 text('Documento non fiscale.',10);
 let name='IncassaPro-'+j.number+'.pdf';
-doc.save(name);
-return;
+
+
 let file=new File([doc.output('blob')],name,{type:'application/pdf'});
 if(navigator.canShare&&navigator.canShare({files:[file]})){
 try{await navigator.share({files:[file]});}
