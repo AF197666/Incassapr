@@ -59,3 +59,73 @@ window.pdf = function(id) {
   window.print();
 };
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+<script>
+window.pdf = async function(id) {
+  const j = db.jobs.find(x => x.id === id);
+  if (!j) return;
+
+  if (!window.jspdf) {
+    alert('Connessione necessaria per generare il PDF.');
+    return;
+  }
+
+  const doc = new window.jspdf.jsPDF();
+  let y = 20;
+
+  function testo(t, size) {
+    doc.setFontSize(size);
+    const righe = doc.splitTextToSize(String(t), 170);
+    righe.forEach(r => {
+      if (y > 275) {
+        doc.addPage();
+        y = 20;
+      }
+      doc.text(r, 20, y);
+      y += size * 0.45 + 2;
+    });
+    y += 3;
+  }
+
+  doc.setTextColor(8,115,77);
+  testo(db.biz.name || 'IncassaPro', 22);
+  doc.setTextColor(30,40,50);
+  testo(db.biz.info || '', 11);
+
+  testo(j.status === 'Preventivo'
+    ? 'PREVENTIVO'
+    : 'RIEPILOGO LAVORO', 18);
+
+  testo('Cliente: ' + client(j.client).name, 12);
+  testo('Data: ' + (j.date || 'Non indicata'), 12);
+  testo('Descrizione intervento', 14);
+  testo(j.desc, 12);
+  testo('Totale: ' + euro(j.amount), 15);
+  testo('Incassato: ' + euro(j.received), 12);
+
+  doc.setTextColor(8,115,77);
+  testo('Saldo da pagare: ' + euro(j.amount-j.received), 16);
+
+  doc.setTextColor(80,80,80);
+  testo('Grazie per la fiducia.', 11);
+  testo('Documento non fiscale.', 10);
+
+  const file = new File(
+    [doc.output('blob')],
+    'IncassaPro.pdf',
+    {type:'application/pdf'}
+  );
+
+  if (navigator.canShare && navigator.canShare({files:[file]})) {
+    try {
+      await navigator.share({files:[file]});
+    } catch(e) {
+      if (e.name !== 'AbortError') {
+        doc.save('IncassaPro.pdf');
+      }
+    }
+  } else {
+    doc.save('IncassaPro.pdf');
+  }
+};
+</script>
