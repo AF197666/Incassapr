@@ -312,7 +312,7 @@ bizView();
 e.target.value='';
 };
 async function pdf(id){
-  alert('PDF avviato');
+
 let j=db.jobs.find(x=>x.id===id);
 if(!window.jspdf)return alert('Libreria PDF non disponibile.');
 let doc=new window.jspdf.jsPDF();
