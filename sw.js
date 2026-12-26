@@ -1,9 +1,10 @@
-const C = 'incassapro-v3';
+const C = 'incassapro-v4' ;
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll([
     './',
     './index.html',
+    './incassapro2.html',
     './manifest.json',
     'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'
   ])).then(() => self.skipWaiting()));
